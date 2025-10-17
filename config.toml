@@ -1,0 +1,17 @@
+[metrics]
+enable = true
+
+[postgres]
+dsn = "postgres://postgres:postgres@127.0.0.1:5432/neptune_tsdb"
+
+[chain]
+id = 42220
+rpc_endpoint = "https://forno.celo.org"
+forno_websocket = "wss://forno.celo.org/ws"
+
+[challenger]
+acceptable_delta = 1000
+
+[api]
+address = "0.0.0.0:3060"
+callback_secret = "super_secret"

@@ -1,0 +1,34 @@
+services:
+  tsdb:
+    image: timescale/timescaledb:2.22.1-pg17-oss
+    restart: unless-stopped
+    user: postgres
+    environment:
+      # Update this password in production!
+      - POSTGRES_PASSWORD=your_secure_password
+      - POSTGRES_USER=postgres
+      - POSTGRES_DB=neptune_tsdb
+    volumes:
+      - neptune-tsdb:/var/lib/postgresql/data
+    ports:
+      - 127.0.0.1:5439:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  neptune:
+    image: ghcr.io/kamikazechaser/neptune:latest
+    restart: unless-stopped
+    environment:
+      - NEPTUNE_CHAIN__RPC_ENDPOINT=
+      - NEPTUNE_POSTGRES__DSN=postgres://postgres:your_secure_password@tsdb:5432/neptune_tsdb
+    ports:
+      - 127.0.0.1:3060:3060
+    depends_on:
+      tsdb:
+        condition: service_healthy
+
+volumes:
+  neptune-tsdb:
+    driver: local
