@@ -12,26 +12,27 @@ type (
 	Reason string
 
 	PgQueries struct {
-		GetCurrentEpoch           string `query:"get-current-epoch"`
-		GetLastEpochNumber        string `query:"get-last-epoch-number"`
-		CreateEpoch               string `query:"create-epoch"`
-		UpsertValidator           string `query:"upsert-validator"`
-		GetValidatorIds           string `query:"get-validator-ids"`
-		InsertValidatorEpoch      string `query:"insert-validator-epoch"`
-		CloseEpoch                string `query:"close-epoch"`
-		GetClosedEpochInfo        string `query:"get-closed-epoch-info"`
-		UpdateEpochDuration       string `query:"update-epoch-duration"`
-		InsertEpochStats          string `query:"insert-epoch-stats"`
-		GetCurrentEpochValidators string `query:"get-current-epoch-validators"`
-		InsertDowntimeEvent       string `query:"insert-downtime-event"`
-		GetEpochReport            string `query:"get-epoch-report"`
-		GetWeeklyReport           string `query:"get-weekly-report"`
-		GetWeeklyReportDetails    string `query:"get-weekly-report-details"`
+		GetCurrentEpoch             string `query:"get-current-epoch"`
+		GetLastEpochNumber          string `query:"get-last-epoch-number"`
+		GetLastAvailableEpochNumber string `query:"get-last-available-epoch-number"`
+		CreateEpoch                 string `query:"create-epoch"`
+		UpsertValidator             string `query:"upsert-validator"`
+		GetValidatorIds             string `query:"get-validator-ids"`
+		InsertValidatorEpoch        string `query:"insert-validator-epoch"`
+		CloseEpoch                  string `query:"close-epoch"`
+		GetClosedEpochInfo          string `query:"get-closed-epoch-info"`
+		UpdateEpochDuration         string `query:"update-epoch-duration"`
+		InsertEpochStats            string `query:"insert-epoch-stats"`
+		GetCurrentEpochValidators   string `query:"get-current-epoch-validators"`
+		InsertDowntimeEvent         string `query:"insert-downtime-event"`
+		GetEpochReport              string `query:"get-epoch-report"`
+		GetWeeklyReport             string `query:"get-weekly-report"`
+		GetWeeklyReportDetails      string `query:"get-weekly-report-details"`
 	}
 
 	Store interface {
 		GetCurrentEpoch(ctx context.Context, tx pgx.Tx) (*ActiveEpoch, error)
-		// GetLastEpochNumber(ctx context.Context, tx pgx.Tx) (int, error)
+		GetLastAvailableEpochNumber(ctx context.Context, tx pgx.Tx) (int, error)
 		CreateEpoch(ctx context.Context, tx pgx.Tx, epochNumber uint64, startTime time.Time) (int, error)
 		UpsertValidator(ctx context.Context, tx pgx.Tx, address string, name string, url string) error
 		GetValidatorIds(ctx context.Context, tx pgx.Tx, addresses []string) ([]ValidatorIDMap, error)
@@ -42,9 +43,7 @@ type (
 		InsertEpochStats(ctx context.Context, tx pgx.Tx, epochID int, durationMinutes int) error
 		GetCurrentEpochValidators(ctx context.Context, tx pgx.Tx) ([]CurrentEpochValidator, error)
 		InsertDowntimeEvent(ctx context.Context, tx pgx.Tx, validatorID int, epochID int, reason Reason, details string) error
-		// GetEpochReport(ctx context.Context, tx pgx.Tx, epochNumber int) ([]EpochReport, error)
-		// GetWeeklyReport(ctx context.Context, tx pgx.Tx, startEpoch int, endEpoch int) ([]WeeklyReport, error)
-		// GetWeeklyReportDetails(ctx context.Context, tx pgx.Tx, startEpoch int, endEpoch int) ([]WeeklyReportDetails, error)
+		GetEpochReport(ctx context.Context, tx pgx.Tx, epochNumber int) ([]EpochReport, error)
 
 		BeginTx(ctx context.Context) (pgx.Tx, error)
 		Pool() *pgxpool.Pool
@@ -89,6 +88,7 @@ type (
 	EpochReport struct {
 		Address          string    `db:"address"`
 		Name             string    `db:"name"`
+		URL              string    `db:"url"`
 		DurationMinutes  int       `db:"duration_minutes"`
 		DowntimeMinutes  int       `db:"downtime_minutes"`
 		UptimeMinutes    int       `db:"uptime_minutes"`

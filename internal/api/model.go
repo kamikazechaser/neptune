@@ -11,4 +11,11 @@ type (
 		Ok          bool   `json:"ok"`
 		Description string `json:"description"`
 	}
+
+	ValidatorReportData struct {
+		Name             string  `json:"name"`
+		Address          string  `json:"address"`
+		RPCURL           string  `json:"rpcUrl"`
+		UptimePercentage float64 `json:"uptimePercentage"`
+	}
 )

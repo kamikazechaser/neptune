@@ -13,6 +13,12 @@ LIMIT 1;
 SELECT COALESCE(MAX(epoch_number), 0) as last_epoch_number
 FROM epochs;
 
+-- name: get-last-available-epoch-number
+-- Get the last available (closed) epoch number
+SELECT COALESCE(MAX(epoch_number), 0) as last_epoch_number
+FROM epochs
+WHERE end_time IS NOT NULL;
+
 -- name: create-epoch
 -- Create new epoch
 -- $1: epoch_number
@@ -136,6 +142,7 @@ VALUES ($1, $2, $3, $4);
 SELECT 
     v.address,
     v.name,
+    v.url,
     er.duration_minutes,
     er.downtime_minutes,
     er.uptime_minutes,

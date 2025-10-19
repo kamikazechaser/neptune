@@ -112,6 +112,15 @@ func (pg *Pg) GetLastEpochNumber(ctx context.Context, tx pgx.Tx) (int, error) {
 	return lastEpochNumber, nil
 }
 
+func (pg *Pg) GetLastAvailableEpochNumber(ctx context.Context, tx pgx.Tx) (int, error) {
+	var lastEpochNumber int
+	err := tx.QueryRow(ctx, pg.queries.GetLastAvailableEpochNumber).Scan(&lastEpochNumber)
+	if err != nil {
+		return 0, err
+	}
+	return lastEpochNumber, nil
+}
+
 func (pg *Pg) CreateEpoch(ctx context.Context, tx pgx.Tx, epochNumber uint64, startTime time.Time) (int, error) {
 	var epochID int
 	err := tx.QueryRow(ctx, pg.queries.CreateEpoch, epochNumber, startTime).Scan(&epochID)

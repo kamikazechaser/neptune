@@ -50,11 +50,15 @@ func New(o APIOpts) *API {
 	}
 
 	api.router.WithGroup(apiVersion, func(g *bunrouter.Group) {
+		// Add CORS middleware for public access
+		g = g.Use(corsMiddleware)
+
 		if os.Getenv("DEV") != "" {
 			g = g.Use(reqlog.NewMiddleware())
 		}
 
 		g.POST(fmt.Sprintf("/callback/%s", o.CallbackSecret), api.callbackHandler)
+		g.GET("/epoch/report", api.epochReportHandler)
 	})
 
 	api.server = &http.Server{
