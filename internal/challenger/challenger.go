@@ -66,14 +66,14 @@ func (c *Challenger) RunRound(ctx context.Context) error {
 
 	tx, err := c.store.BeginTx(ctx)
 	if err != nil {
-		c.logg.Error("failed to begin transaction for bootstrap", "error", err)
+		c.logg.Error("failed to begin transaction", "error", err)
 		return err
 	}
 	defer tx.Rollback(ctx)
 
-	validators, err := c.store.GetCurrentEpochValidators(ctx, tx)
+	validators, err := c.store.GetAllValidators(ctx, tx)
 	if err != nil {
-		c.logg.Error("failed to get current epoch validators", "error", err)
+		c.logg.Error("failed to get all validators", "error", err)
 		return err
 	}
 	c.logg.Info("started challenge round", "count", len(validators))
@@ -103,16 +103,16 @@ func (c *Challenger) RunRound(ctx context.Context) error {
 	return nil
 }
 
-func (c *Challenger) Challenge(ctx context.Context, validator store.CurrentEpochValidator, epochID int) error {
+func (c *Challenger) Challenge(ctx context.Context, validator store.Validator, epochID int) error {
 	tx, err := c.store.BeginTx(ctx)
 	if err != nil {
-		c.logg.Error("failed to begin transaction for bootstrap", "error", err)
+		c.logg.Error("failed to begin transaction", "error", err)
 		return err
 	}
 	defer tx.Rollback(ctx)
 
 	if validator.URL == "" {
-		if insertErr := c.store.InsertDowntimeEvent(ctx, tx, validator.ValidatorID, epochID, store.INCORRECT_METADATA_DOWN, ""); insertErr != nil {
+		if insertErr := c.store.InsertDowntimeEvent(ctx, tx, validator.ID, epochID, store.INCORRECT_METADATA_DOWN, ""); insertErr != nil {
 			c.logg.Error("failed to insert downtime event for server error", "server", validator.Address, "error", insertErr)
 		}
 		c.logg.Debug("challenged validator with empty URL", "address", validator.Address)
@@ -122,12 +122,12 @@ func (c *Challenger) Challenge(ctx context.Context, validator store.CurrentEpoch
 	validatorBlock, err := c.chain.GetBlockNumber(ctx, validator.URL)
 	if err != nil {
 		if chain.IsHTTPError(err) && chain.HTTPStatusCode(err) > 400 {
-			if insertErr := c.store.InsertDowntimeEvent(ctx, tx, validator.ValidatorID, epochID, store.HTTP_ERROR_DOWN, err.Error()); insertErr != nil {
+			if insertErr := c.store.InsertDowntimeEvent(ctx, tx, validator.ID, epochID, store.HTTP_ERROR_DOWN, err.Error()); insertErr != nil {
 				c.logg.Error("failed to insert downtime event for server error", "server", validator.Address, "error", insertErr)
 			}
 			c.logg.Debug("server error", "url", validator.URL, "error", err, "err_type", store.HTTP_ERROR_DOWN)
 		} else {
-			if insertErr := c.store.InsertDowntimeEvent(ctx, tx, validator.ValidatorID, epochID, store.NETWORK_ERROR_DOWN, err.Error()); insertErr != nil {
+			if insertErr := c.store.InsertDowntimeEvent(ctx, tx, validator.ID, epochID, store.NETWORK_ERROR_DOWN, err.Error()); insertErr != nil {
 				c.logg.Error("failed to insert downtime event for network error", "server", validator.Address, "error", insertErr)
 			}
 			c.logg.Debug("network error", "url", validator.URL, "error", err, "err_type", store.NETWORK_ERROR_DOWN)
@@ -140,7 +140,7 @@ func (c *Challenger) Challenge(ctx context.Context, validator store.CurrentEpoch
 	blockDelta := fornoHead - validatorHead
 
 	if blockDelta > c.acceptableDelta {
-		if err := c.store.InsertDowntimeEvent(ctx, tx, validator.ValidatorID, epochID, store.LARGE_DELTA_DOWN, strconv.FormatInt(blockDelta, 10)); err != nil {
+		if err := c.store.InsertDowntimeEvent(ctx, tx, validator.ID, epochID, store.LARGE_DELTA_DOWN, strconv.FormatInt(blockDelta, 10)); err != nil {
 			c.logg.Error("failed to insert downtime event for critical delta", "server", validator.Address, "error", err)
 		}
 		c.logg.Debug("critical block delta detected",

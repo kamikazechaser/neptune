@@ -19,12 +19,17 @@ func (a *API) callbackHandler(w http.ResponseWriter, req bunrouter.Request) erro
 	go func() {
 		ctx := context.Background()
 
-		if err := a.updater.CompleteEpochProcess(ctx); err != nil {
-			a.logg.Error("failed to complete epoch process in async handler", "error", err)
+		collected, err := a.updater.ProcessEpochUpdate(ctx)
+		if err != nil {
+			a.logg.Error("webhook epoch update failed", "error", err)
 			return
 		}
 
-		a.logg.Info("epoch process completed successfully")
+		if collected {
+			a.logg.Info("webhook epoch update completed successfully")
+		} else {
+			a.logg.Info("webhook received but epoch already processed")
+		}
 	}()
 
 	return nil

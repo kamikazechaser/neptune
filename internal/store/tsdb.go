@@ -103,102 +103,36 @@ func (pg *Pg) GetCurrentEpoch(ctx context.Context, tx pgx.Tx) (*ActiveEpoch, err
 	return &epoch, nil
 }
 
-func (pg *Pg) GetLastEpochNumber(ctx context.Context, tx pgx.Tx) (int, error) {
-	var lastEpochNumber int
-	err := tx.QueryRow(ctx, pg.queries.GetLastEpochNumber).Scan(&lastEpochNumber)
-	if err != nil {
-		return 0, err
-	}
-	return lastEpochNumber, nil
-}
-
-func (pg *Pg) GetLastAvailableEpochNumber(ctx context.Context, tx pgx.Tx) (int, error) {
-	var lastEpochNumber int
-	err := tx.QueryRow(ctx, pg.queries.GetLastAvailableEpochNumber).Scan(&lastEpochNumber)
-	if err != nil {
-		return 0, err
-	}
-	return lastEpochNumber, nil
-}
-
-func (pg *Pg) CreateEpoch(ctx context.Context, tx pgx.Tx, epochNumber uint64, startTime time.Time) (int, error) {
-	var epochID int
-	err := tx.QueryRow(ctx, pg.queries.CreateEpoch, epochNumber, startTime).Scan(&epochID)
-	if err != nil {
-		return 0, err
-	}
-	return epochID, nil
-}
-
-func (pg *Pg) GetValidatorIds(ctx context.Context, tx pgx.Tx, addresses []string) ([]ValidatorIDMap, error) {
-	var validators []ValidatorIDMap
-	if err := pgxscan.Select(ctx, tx, &validators, pg.queries.GetValidatorIds, addresses); err != nil {
+func (pg *Pg) GetAllValidators(ctx context.Context, tx pgx.Tx) ([]Validator, error) {
+	var validators []Validator
+	if err := pgxscan.Select(ctx, tx, &validators, pg.queries.GetAllValidators); err != nil {
 		return nil, err
 	}
 	return validators, nil
 }
 
-func (pg *Pg) InsertValidatorEpoch(ctx context.Context, tx pgx.Tx, validatorAddress string, epochNumber uint64) error {
-	_, err := tx.Exec(ctx, pg.queries.InsertValidatorEpoch, validatorAddress, epochNumber)
+func (pg *Pg) InsertEpochTracker(ctx context.Context, tx pgx.Tx, epochNumber uint64) error {
+	_, err := tx.Exec(ctx, pg.queries.InsertEpochTracker, epochNumber)
 	return err
 }
 
-func (pg *Pg) CloseEpoch(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, pg.queries.CloseEpoch)
-	return err
-}
-
-func (pg *Pg) GetClosedEpochInfo(ctx context.Context, tx pgx.Tx, epochNumber uint64) (*EpochInfo, error) {
-	var info EpochInfo
-	if err := pgxscan.Get(ctx, tx, &info, pg.queries.GetClosedEpochInfo, epochNumber); err != nil {
+func (pg *Pg) GetLastEpochTracker(ctx context.Context, tx pgx.Tx) (*EpochTracker, error) {
+	var tracker EpochTracker
+	if err := pgxscan.Get(ctx, tx, &tracker, pg.queries.GetLastEpochTracker); err != nil {
 		return nil, err
 	}
-	return &info, nil
+	return &tracker, nil
 }
 
-func (pg *Pg) UpdateEpochDuration(ctx context.Context, tx pgx.Tx, durationMinutes int, epochID int) error {
-	_, err := tx.Exec(ctx, pg.queries.UpdateEpochDuration, durationMinutes, epochID)
-	return err
-}
-
-func (pg *Pg) InsertEpochStats(ctx context.Context, tx pgx.Tx, epochID int, durationMinutes int) error {
-	_, err := tx.Exec(ctx, pg.queries.InsertEpochStats, epochID, durationMinutes)
-	return err
-}
-
-func (pg *Pg) GetCurrentEpochValidators(ctx context.Context, tx pgx.Tx) ([]CurrentEpochValidator, error) {
-	var validators []CurrentEpochValidator
-	if err := pgxscan.Select(ctx, tx, &validators, pg.queries.GetCurrentEpochValidators); err != nil {
+func (pg *Pg) GetEpochTrackerByNumber(ctx context.Context, tx pgx.Tx, epochNumber uint64) (*EpochTracker, error) {
+	var tracker EpochTracker
+	if err := pgxscan.Get(ctx, tx, &tracker, pg.queries.GetEpochTrackerByNumber, epochNumber); err != nil {
 		return nil, err
 	}
-	return validators, nil
+	return &tracker, nil
 }
 
 func (pg *Pg) InsertDowntimeEvent(ctx context.Context, tx pgx.Tx, validatorID int, epochID int, reason Reason, details string) error {
 	_, err := tx.Exec(ctx, pg.queries.InsertDowntimeEvent, validatorID, epochID, reason, details)
 	return err
-}
-
-func (pg *Pg) GetEpochReport(ctx context.Context, tx pgx.Tx, epochNumber int) ([]EpochReport, error) {
-	var reports []EpochReport
-	if err := pgxscan.Select(ctx, tx, &reports, pg.queries.GetEpochReport, epochNumber); err != nil {
-		return nil, err
-	}
-	return reports, nil
-}
-
-func (pg *Pg) GetWeeklyReport(ctx context.Context, tx pgx.Tx, startEpoch int, endEpoch int) ([]WeeklyReport, error) {
-	var reports []WeeklyReport
-	if err := pgxscan.Select(ctx, tx, &reports, pg.queries.GetWeeklyReport, startEpoch, endEpoch); err != nil {
-		return nil, err
-	}
-	return reports, nil
-}
-
-func (pg *Pg) GetWeeklyReportDetails(ctx context.Context, tx pgx.Tx, startEpoch int, endEpoch int) ([]WeeklyReportDetails, error) {
-	var reports []WeeklyReportDetails
-	if err := pgxscan.Select(ctx, tx, &reports, pg.queries.GetWeeklyReportDetails, startEpoch, endEpoch); err != nil {
-		return nil, err
-	}
-	return reports, nil
 }

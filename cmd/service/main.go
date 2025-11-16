@@ -119,6 +119,13 @@ func main() {
 		lo.Error("updater collect and store RPC failed", "error", err)
 		os.Exit(1)
 	}
+	// Start fallback loop for updater
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		lo.Info("starting updater fallback loop")
+		up.StartFallbackLoop(ctx)
+	}()
 
 	apiServer := api.New(api.APIOpts{
 		CallbackSecret: ko.MustString("api.callback_secret"),

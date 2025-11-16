@@ -58,7 +58,6 @@ func New(o APIOpts) *API {
 		}
 
 		g.POST(fmt.Sprintf("/callback/%s", o.CallbackSecret), api.callbackHandler)
-		g.GET("/epoch/report", api.epochReportHandler)
 	})
 
 	api.server = &http.Server{

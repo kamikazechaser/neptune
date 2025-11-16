@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/grassrootseconomics/ethutils"
@@ -78,116 +79,151 @@ func (u *Updater) CollectRPC(ctx context.Context) ([]ServerInfo, error) {
 
 	for i, result := range metadataResults {
 		if result.Error != nil {
-			// This is generally a critical error and needs intervention, however, we don't stop the whole process
 			u.logg.Error("failed to fetch metadata", "url", result.URL, "address", accounts[i].Hex(), "error", result.Error)
 			continue
-		} else {
-			for _, claim := range result.Metadata.Claims {
-				if claim.Type != RPC_URL {
-					continue
-				}
-
-				if claim.RPCURL == "" {
-					u.logg.Warn("empty RPC URL in claim", "address", result.Metadata.Meta.Address, "url", result.URL)
-				}
-				if names[i] == "" {
-					names[i] = result.Metadata.Meta.Address
-				}
-				serverInfos = append(serverInfos, ServerInfo{
-					Address: ethutils.HexToAddress(result.Metadata.Meta.Address),
-					Name:    names[i],
-					RPCURL:  claim.RPCURL,
-				})
+		}
+		for _, claim := range result.Metadata.Claims {
+			if claim.Type != RPC_URL {
+				continue
 			}
+			if claim.RPCURL == "" {
+				u.logg.Warn("empty RPC URL in claim", "address", result.Metadata.Meta.Address, "url", result.URL)
+			}
+			if names[i] == "" {
+				names[i] = result.Metadata.Meta.Address
+			}
+			serverInfos = append(serverInfos, ServerInfo{
+				Address: ethutils.HexToAddress(result.Metadata.Meta.Address),
+				Name:    names[i],
+				RPCURL:  claim.RPCURL,
+			})
 		}
 	}
 	u.logg.Info("server infos collected", "count", len(serverInfos))
 	return serverInfos, nil
 }
 
-func (u *Updater) upsertValidatorsForEpoch(ctx context.Context, tx pgx.Tx, epochNumber uint64) error {
+func (u *Updater) upsertValidatorsOnly(ctx context.Context, tx pgx.Tx) (int, error) {
 	collectedRPCs, err := u.CollectRPC(ctx)
 	if err != nil {
 		u.logg.Error("failed to collect RPCs", "error", err)
-		return err
+		return 0, err
 	}
-
 	for _, serverInfo := range collectedRPCs {
 		if err := u.store.UpsertValidator(ctx, tx, serverInfo.Address.Hex(), serverInfo.Name, serverInfo.RPCURL); err != nil {
 			u.logg.Error("failed to upsert validator", "address", serverInfo.Address.Hex(), "error", err)
-			return err
-		}
-
-		if err := u.store.InsertValidatorEpoch(ctx, tx, serverInfo.Address.Hex(), epochNumber); err != nil {
-			u.logg.Error("failed to insert validator epoch", "address", serverInfo.Address.Hex(), "epoch", epochNumber, "error", err)
-			return err
+			return 0, err
 		}
 	}
-
-	u.logg.Info("validators upserted for epoch", "epoch", epochNumber, "count", len(collectedRPCs))
-	return nil
+	u.logg.Info("validators upserted (only)", "count", len(collectedRPCs))
+	return len(collectedRPCs), nil
 }
 
-func (u *Updater) CompleteEpochProcess(ctx context.Context) error {
+func (u *Updater) ProcessEpochUpdate(ctx context.Context) (bool, error) {
 	tx, err := u.store.BeginTx(ctx)
 	if err != nil {
-		u.logg.Error("failed to begin transaction for bootstrap", "error", err)
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
 
-	tbcClosedEpoch, err := u.store.GetCurrentEpoch(ctx, tx)
+	currentEpochNumber, err := u.chain.GetCurrentEpoch(ctx)
 	if err != nil {
-		u.logg.Error("failed to get current epoch", "error", err)
-		return err
+		return false, err
 	}
 
-	if err := u.store.CloseEpoch(ctx, tx); err != nil {
-		u.logg.Error("failed to close epoch", "error", err)
-		return err
+	_, err = u.store.GetEpochTrackerByNumber(ctx, tx, currentEpochNumber)
+	if err == nil {
+		u.logg.Info("epoch already processed", "epoch", currentEpochNumber)
+		return false, nil
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
 	}
 
-	closedEpochInfo, err := u.store.GetClosedEpochInfo(ctx, tx, tbcClosedEpoch.EpochNumber)
+	collectedCount, err := u.upsertValidatorsOnly(ctx, tx)
 	if err != nil {
-		u.logg.Error("failed to get closed epoch info", "error", err)
-		return err
+		return false, err
 	}
 
-	if err := u.store.UpdateEpochDuration(ctx, tx, closedEpochInfo.DurationMinutes, closedEpochInfo.EpochID); err != nil {
-		u.logg.Error("failed to update epoch duration", "error", err)
-		return err
-	}
-
-	if err := u.store.InsertEpochStats(ctx, tx, closedEpochInfo.EpochID, closedEpochInfo.DurationMinutes); err != nil {
-		u.logg.Error("failed to insert epoch stats", "error", err)
-		return err
-	}
-
-	newEpochNumber, err := u.chain.GetCurrentEpoch(ctx)
-	if err != nil {
-		u.logg.Error("failed to get current epoch from chain", "error", err)
-		return err
-	}
-
-	if newEpochNumber != tbcClosedEpoch.EpochNumber+1 {
-		u.logg.Error("epoch number mismatch", "expected", tbcClosedEpoch.EpochNumber+1, "got", newEpochNumber)
-		return ErrEpochMismatch
-	}
-
-	_, err = u.store.CreateEpoch(ctx, tx, newEpochNumber, closedEpochInfo.EndTime)
-	if err != nil {
-		u.logg.Error("failed to create new epoch", "error", err)
-		return err
-	}
-
-	if err := u.upsertValidatorsForEpoch(ctx, tx, newEpochNumber); err != nil {
-		return err
+	if err := u.store.InsertEpochTracker(ctx, tx, currentEpochNumber); err != nil {
+		return false, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		u.logg.Error("failed to commit epoch completion transaction", "error", err)
-		return err
+		return false, err
 	}
 
-	return nil
+	u.logg.Info("epoch RPC collection completed", "epoch", currentEpochNumber, "validators", collectedCount)
+	return true, nil
+}
+
+func (u *Updater) CheckFallbackTrigger(ctx context.Context) (bool, error) {
+	tx, err := u.store.BeginTx(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+
+	lastTracker, err := u.store.GetLastEpochTracker(ctx, tx)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return true, tx.Commit(ctx)
+		}
+		return false, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+
+	hoursSinceLastCollection := time.Since(lastTracker.LastRPCCollectionAt).Hours()
+	if hoursSinceLastCollection < 24 {
+		return false, nil
+	}
+
+	currentEpochNumber, err := u.chain.GetCurrentEpoch(ctx)
+	if err != nil {
+		return false, err
+	}
+	if currentEpochNumber > lastTracker.EpochNumber {
+		u.logg.Warn("fallback trigger activated",
+			"hours_since_last", hoursSinceLastCollection,
+			"last_epoch", lastTracker.EpochNumber,
+			"current_epoch", currentEpochNumber)
+		return true, nil
+	}
+
+	u.logg.Info("24hr threshold passed but epoch unchanged",
+		"hours_since_last", hoursSinceLastCollection,
+		"current_epoch", currentEpochNumber)
+	return false, nil
+}
+
+func (u *Updater) StartFallbackLoop(ctx context.Context) {
+	ticker := time.NewTicker(1 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			u.logg.Info("fallback loop shutting down")
+			return
+		case <-ticker.C:
+			shouldRun, err := u.CheckFallbackTrigger(ctx)
+			if err != nil {
+				u.logg.Error("fallback check failed", "error", err)
+				continue
+			}
+			if !shouldRun {
+				continue
+			}
+			collected, err := u.ProcessEpochUpdate(ctx)
+			if err != nil {
+				u.logg.Error("fallback epoch update failed", "error", err)
+				continue
+			}
+			if collected {
+				u.logg.Info("fallback epoch update completed successfully")
+			}
+		}
+	}
 }
